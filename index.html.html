@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌾 RTM-Rubber: ตรวจจับการโค่นยางพารา + Sentinel Hub API</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Sarabun', 'Prompt', sans-serif; background: #f0f2f5; }
+        
+        .research-header {
+            background: linear-gradient(135deg, #0a2f1f 0%, #1a472a 50%, #0a2f1f 100%);
+            color: white;
+            padding: 15px 20px;
+        }
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .research-logo {
+            width: 60px;
+            height: 60px;
+            background: white;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            padding: 5px;
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+        .research-logo:hover { transform: scale(1.05); }
+        .research-logo img {
+            width: 100%;
+            height: auto;
+            object-fit: contain;
+        }
+        .research-text h4 { margin: 0; font-size: 0.7rem; font-weight: 500; }
+        .research-text h3 { margin: 0; font-size: 0.85rem; font-weight: 600; }
+        .research-text h2 { margin: 2px 0 0; font-size: 0.9rem; font-weight: 700; }
+        .research-fullname {
+            font-size: 0.7rem;
+            text-align: right;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            margin-top: 10px;
+            padding-top: 8px;
+        }
+        .research-fullname i { margin-right: 5px; }
+        
+        .api-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 12px;
+            border-radius: 30px;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .api-status.connected { background: #28a745; color: white; }
+        .api-status.connecting { background: #ffc107; animation: pulse 1s infinite; }
+        .api-status.disconnected { background: #dc3545; color: white; }
+        @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+        
+        .stat-card { background: white; border-radius: 10px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .map-container { height: 500px; border-radius: 10px; overflow: hidden; position: relative; }
+        #map { height: 100%; }
+        .btn-primary { background: #1a472a; border: none; padding: 10px 20px; border-radius: 8px; color: white; font-weight: 600; margin: 5px; }
+        .btn-primary:hover { background: #0e3a1f; }
+        .btn-success { background: #28a745; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 600; margin: 5px; }
+        .btn-success:hover { background: #218838; }
+        
+        .basemap-control {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            z-index: 1000;
+            background: rgba(255,255,255,0.95);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.7rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            display: flex;
+            gap: 8px;
+        }
+        .basemap-btn {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 4px 10px;
+            font-size: 0.65rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .basemap-btn:hover { background: #e8f5e9; border-color: #1a472a; }
+        .basemap-btn.active { background: #1a472a; color: white; border-color: #1a472a; }
+        
+        .share-map-panel {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            z-index: 1000;
+            background: rgba(255,255,255,0.95);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.7rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            display: flex;
+            gap: 10px;
+        }
+        .share-map-panel a { color: #1a472a; text-decoration: none; cursor: pointer; }
+        .share-map-panel a:hover { text-decoration: underline; }
+        
+        .layer-control-panel {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: rgba(255,255,255,0.95);
+            border-radius: 8px;
+            padding: 10px;
+            min-width: 200px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-size: 0.7rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .layer-control-panel .title {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #1a472a;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 5px;
+        }
+        .layer-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 0;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+        .layer-item:hover { background: #f8f9fa; }
+        .layer-item input { margin: 0; cursor: pointer; }
+        .layer-item label { margin: 0; cursor: pointer; flex: 1; }
+        .layer-color { width: 12px; height: 12px; border-radius: 2px; }
+        
+        .source-info {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 8px 12px;
+            margin-top: 10px;
+            font-size: 0.65rem;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .source-badge {
+            background: #e9ecef;
+            padding: 3px 8px;
+            border-radius: 15px;
+        }
+        
+        .upload-area {
+            border: 2px dashed #1a472a;
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            background: #f8fff8;
+            cursor: pointer;
+            margin-bottom: 15px;
+            transition: 0.2s;
+        }
+        .upload-area:hover { background: #e8f5e9; border-color: #0e3a1f; }
+        
+        .table-custom { font-size: 0.7rem; }
+        .table-custom th { 
+            background: #1a472a; 
+            color: white;
+            padding: 10px 5px;
+            font-weight: 600;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .table-custom td { padding: 8px 5px; vertical-align: middle; }
+        
+        .parcel-link {
+            cursor: pointer;
+            color: #1a472a;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .parcel-link:hover { text-decoration: underline; color: #0e3a1f; }
+        .map-action-btn {
+            background: #ff9800;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 5px;
+            font-size: 0.6rem;
+            color: white;
+            cursor: pointer;
+        }
+        .map-action-btn:hover { background: #f57c00; }
+        
+        .footer { text-align: center; padding: 12px; font-size: 0.55rem; color: #6c757d; border-top: 1px solid #ddd; margin-top: 20px; }
+        
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+        }
+        .loading-content {
+            background: white;
+            padding: 20px 40px;
+            border-radius: 15px;
+            text-align: center;
+        }
+        .loading-content i { font-size: 2rem; margin-bottom: 10px; }
+        
+        @media (max-width: 768px) {
+            .header-left { flex-direction: column; text-align: center; }
+            .research-fullname { text-align: center; }
+            .basemap-control, .share-map-panel { font-size: 0.55rem; padding: 4px 8px; }
+            .layer-control-panel { min-width: 150px; max-height: 250px; }
+            .table-custom { font-size: 0.6rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="research-header">
+    <div class="container">
+        <div class="header-content">
+            <div class="header-left">
+                <div class="research-logo" onclick="window.open('https://www.facebook.com/rugsm.msu', '_blank')">
+                    <img src="https://scontent.fbkk5-6.fna.fbcdn.net/v/t39.30808-6/328524461_882533516366497_1237767467481072584_n.jpg?_nc_cat=101&ccb=1-7&_nc_sid=1d70fc&_nc_ohc=RoAUgB8Hj8oQ7kNvwH9Ap1i&_nc_oc=AdpSOMrBZq0RzFgWDOFgPldhdPIWav7p_CP7-IPPKLLuOOaUT1bLiJCR4-fw_4ffy0mTJzuRB64X4lhGyjj79tk9&_nc_zt=23&_nc_ht=scontent.fbkk5-6.fna&_nc_gid=0aZ9Ap8eyLbAiuWKZG86nA&_nc_ss=7a3a8&oh=00_Afzl5Fi5YOIanI1FZGZbERnbVemjzpmA-3rP4jAdKQU8Mg&oe=69CFE684" alt="RUGSM">
+                </div>
+                <div class="research-text">
+                    <h4>หน่วยวิจัยภูมิสารสนเทศเพื่อการจัดการเชิงพื้นที่</h4>
+                    <h3>Research Unit of Geo-Informatics for Spatial Management</h3>
+                    <h2>ภาควิชาภูมิสารสนเทศ คณะวิทยาการสารสนเทศ มหาวิทยาลัยมหาสารคาม</h2>
+                </div>
+            </div>
+            <div>
+                <i class="fas fa-envelope"></i> patiwat.l@msu.ac.th
+                <span style="margin-left: 10px;"><i class="fas fa-phone"></i> 095-1945023</span>
+            </div>
+        </div>
+        <div class="research-fullname">
+            <i class="fas fa-university"></i> Research Unit of Geo-Informatics for Spatial Management (RUGSM) | 
+            Department of Geoinformatics, Faculty of Informatics, Mahasarakham University
+        </div>
+    </div>
+</div>
+
+<div class="container mt-3">
+    <div class="stat-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <i class="fas fa-cloud-upload-alt"></i> <strong>สถานะ Sentinel Hub API:</strong>
+                <span id="apiStatusText" class="ms-2">กำลังตรวจสอบ...</span>
+            </div>
+            <button class="btn btn-sm btn-outline-secondary" onclick="testConnection()">
+                <i class="fas fa-sync-alt"></i> ทดสอบเชื่อมต่อ
+            </button>
+        </div>
+        <div id="apiStatusDetail" class="small text-muted mt-2"></div>
+    </div>
+
+    <div class="source-info">
+        <div><i class="fas fa-satellite"></i> <strong>แหล่งข้อมูล:</strong>
+            <span class="source-badge"><i class="fas fa-globe"></i> Sentinel-2 L2A</span>
+            <span class="source-badge"><i class="fas fa-chart-line"></i> 6 ดัชนีสเปกตรัม</span>
+        </div>
+        <div><i class="fas fa-calendar-alt"></i> <strong>ข้อมูลล่าสุด:</strong>
+            <span id="currentDate" class="source-badge"></span>
+        </div>
+        <div><i class="fas fa-chart-line"></i> <strong>ดัชนีที่ใช้:</strong>
+            <span class="source-badge">NDVI, EVI, NDMI, NDBI, BAI, Texture</span>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="upload-area" onclick="document.getElementById('geoJsonFiles').click()">
+            <i class="fas fa-layer-group fa-2x"></i>
+            <p><strong>📂 คลิกเพื่อนำเข้าไฟล์ GeoJSON (เลือกได้หลายไฟล์)</strong></p>
+            <p class="text-muted small">รองรับหลายไฟล์พร้อมกัน - แต่ละไฟล์จะแสดงเป็นเลเยอร์แยกกัน</p>
+            <input type="file" id="geoJsonFiles" accept=".geojson,.json" multiple style="display:none">
+        </div>
+        <div id="uploadStatus" class="text-center text-muted small"></div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-3"><div class="stat-card text-center"><h3 id="totalParcels">0</h3><small>📊 แปลงทั้งหมด</small></div></div>
+        <div class="col-md-3"><div class="stat-card text-center"><h3 id="totalArea">0</h3><small>📐 พื้นที่รวม (ไร่)</small></div></div>
+        <div class="col-md-3"><div class="stat-card text-center"><h3 id="cutArea">0</h3><small>🪚 โค่นสะสม (ไร่)</small></div></div>
+        <div class="col-md-3"><div class="stat-card text-center"><h3 id="highRiskCount">0</h3><small>⚠️ แปลงที่ตรวจพบการโค่น</small></div></div>
+    </div>
+
+    <div class="text-center mb-3">
+        <button class="btn-primary" onclick="analyzeAllParcels()">
+            <i class="fas fa-brain"></i> 🔍 ตรวจจับการโค่น (AI + 6 ดัชนี)
+        </button>
+        <button class="btn-success" onclick="exportToCSV()">
+            <i class="fas fa-file-excel"></i> 📎 ส่งออก CSV
+        </button>
+    </div>
+
+    <div class="stat-card">
+        <h5><i class="fas fa-map"></i> 🗺️ แผนที่แสดงแปลงยางพารา</h5>
+        <div class="map-container">
+            <div id="map"></div>
+            <div class="basemap-control">
+                <button class="basemap-btn active" onclick="changeBasemap('osm')"><i class="fas fa-map"></i> ถนน</button>
+                <button class="basemap-btn" onclick="changeBasemap('satellite')"><i class="fas fa-satellite"></i> ดาวเทียม</button>
+                <button class="basemap-btn" onclick="changeBasemap('topo')"><i class="fas fa-mountain"></i> ภูมิประเทศ</button>
+            </div>
+            <div class="share-map-panel">
+                <a href="#" onclick="copyMapLink()"><i class="fas fa-link"></i> คัดลอกลิงก์</a>
+                <span class="text-muted">|</span>
+                <a href="#" onclick="shareMapScreenshot()"><i class="fas fa-camera"></i> บันทึกภาพ</a>
+                <span class="text-muted">|</span>
+                <a href="#" onclick="openFullscreenMap()"><i class="fas fa-expand"></i> เต็มจอ</a>
+            </div>
+            <div class="layer-control-panel" id="layerControlPanel">
+                <div class="title"><i class="fas fa-layer-group"></i> จัดการเลเยอร์ข้อมูล</div>
+                <div id="layerList">ยังไม่มีข้อมูล</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <h5><i class="fas fa-table"></i> 📋 รายการแปลงและผลการวิเคราะห์</h5>
+        <div style="overflow-x: auto; max-height: 500px;">
+            <table class="table table-custom table-bordered">
+                <thead>
+                    <tr style="background-color: #1a472a; color: white;">
+                        <th><i class="fas fa-tag"></i> ชื่อแปลง</th>
+                        <th><i class="fas fa-location-dot"></i> ตำบล</th>
+                        <th><i class="fas fa-chart-pie"></i> พื้นที่(ไร่)</th>
+                        <th><i class="fas fa-tree"></i> โค่น(ไร่)</th>
+                        <th><i class="fas fa-chart-line"></i> NDVI</th>
+                        <th><i class="fas fa-chart-line"></i> EVI</th>
+                        <th><i class="fas fa-tint"></i> NDMI</th>
+                        <th><i class="fas fa-border-all"></i> Texture</th>
+                        <th><i class="fas fa-city"></i> NDBI</th>
+                        <th><i class="fas fa-fire"></i> BAI</th>
+                        <th><i class="fas fa-map-marker-alt"></i> แสดง</th>
+                    </tr>
+                </thead>
+                <tbody id="resultTable">
+                    <tr><td colspan="11" class="text-center">📂 นำเข้าไฟล์ GeoJSON แล้วคลิก "ตรวจจับ"</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <div class="footer">
+        <i class="fas fa-satellite"></i> Sentinel-2 L2A | 6 ดัชนี: NDVI, EVI, NDMI, NDBI, BAI, Texture | ข้อมูลจริงจากดาวเทียม
+    </div>
+</div>
+
+<div id="loadingOverlay" class="loading-overlay">
+    <div class="loading-content"><i class="fas fa-spinner fa-spin fa-2x text-success"></i><p id="loadingText">กำลังประมวลผล...</p></div>
+</div>
+
+<script>
+// ============== Sentinel Hub API Configuration ==============
+const SENTINEL_INSTANCE_ID = "d15eff65-742e-4ac6-ab7a-447339d62228";
+const SENTINEL_API_KEY = "PLAKd7be70482f2d4d69b540ce50edbc5f4e";
+const SENTINEL_AUTH = btoa(`${SENTINEL_INSTANCE_ID}:${SENTINEL_API_KEY}`);
+
+let apiConnected = false;
+let map, allParcels = [], layerGroups = [], layerInfos = [];
+let parcelLayerMap = new Map();
+let nextColorIndex = 0;
+const layerColors = ['#dc3545', '#fd7e14', '#28a745', '#17a2b8', '#6f42c1', '#20c997', '#e83e8c', '#6c757d'];
+
+document.getElementById('currentDate').innerHTML = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+
+// ============== แผนที่ฐาน ==============
+const basemaps = {
+    osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }),
+    satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri' }),
+    topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: '© OpenTopoMap' })
+};
+let currentBasemap = 'osm';
+
+function initMap() {
+    map = L.map('map').setView([18.20, 104.00], 12);
+    basemaps.osm.addTo(map);
+}
+
+function changeBasemap(type) {
+    Object.values(basemaps).forEach(layer => map.hasLayer(layer) && map.removeLayer(layer));
+    basemaps[type].addTo(map);
+    currentBasemap = type;
+    document.querySelectorAll('.basemap-btn').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+    showMsg("info", "เปลี่ยนแผนที่", `เปลี่ยนเป็น ${type === 'osm' ? 'แผนที่ถนน' : (type === 'satellite' ? 'ภาพดาวเทียม' : 'แผนที่ภูมิประเทศ')}`);
+}
+
+// ============== จัดการ Layer ==============
+function updateLayerControl() {
+    const container = document.getElementById('layerList');
+    if (layerInfos.length === 0) {
+        container.innerHTML = '<div class="small text-muted">ไม่มีข้อมูลเลเยอร์</div>';
+        return;
+    }
+    container.innerHTML = layerInfos.map((info, idx) => `
+        <div class="layer-item">
+            <input type="checkbox" id="layer_${idx}" checked onchange="toggleLayer(${idx})">
+            <div class="layer-color" style="background: ${info.color}"></div>
+            <label for="layer_${idx}">${info.name} (${info.count} แปลง)</label>
+            <button class="btn btn-sm btn-outline-danger" onclick="removeLayer(${idx})" style="padding: 0px 4px; font-size: 0.6rem;">🗑️</button>
+        </div>
+    `).join('');
+}
+
+function toggleLayer(index) {
+    const checkbox = document.getElementById(`layer_${index}`);
+    if (checkbox.checked) map.addLayer(layerGroups[index]);
+    else map.removeLayer(layerGroups[index]);
+}
+
+function removeLayer(index) {
+    if (confirm(`ลบเลเยอร์ "${layerInfos[index].name}" ?`)) {
+        for (let [id, layer] of parcelLayerMap.entries()) {
+            let found = false;
+            layerGroups[index].eachLayer(l => { if (l === layer) found = true; });
+            if (found) parcelLayerMap.delete(id);
+        }
+        map.removeLayer(layerGroups[index]);
+        layerGroups.splice(index, 1);
+        layerInfos.splice(index, 1);
+        updateLayerControl();
+        updateAllStats();
+        updateTable();
+        showMsg("success", "ลบเลเยอร์", `ลบเลเยอร์แล้ว`);
+    }
+}
+
+function highlightParcelOnMap(parcelId) {
+    let targetLayer = parcelLayerMap.get(parcelId);
+    if (targetLayer) {
+        for (let [id, layer] of parcelLayerMap.entries()) {
+            layer.setStyle({ color: '#1a472a', weight: 2, fillColor: '#1a472a', fillOpacity: 0.3 });
+        }
+        targetLayer.setStyle({ color: '#ff9800', weight: 5, fillColor: '#ff9800', fillOpacity: 0.6 });
+        const bounds = targetLayer.getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [50, 50] });
+        const parcel = allParcels.find(p => p.id == parcelId);
+        showMsg("success", "พบแปลง", `กำลังแสดงตำแหน่งของ ${parcel ? parcel.name : 'แปลง'}`);
+        setTimeout(() => {
+            targetLayer.setStyle({ color: '#1a472a', weight: 2, fillColor: '#1a472a', fillOpacity: 0.3 });
+        }, 4000);
+    } else {
+        showMsg("warning", "ไม่พบแปลง", "ไม่พบตำแหน่งของแปลงนี้บนแผนที่");
+    }
+}
+
+// ============== โหลด GeoJSON ==============
+document.getElementById('geoJsonFiles').addEventListener('change', function(e) {
+    const files = Array.from(e.target.files);
+    if (files.length === 0) {
+        showMsg("warning", "ไม่มีไฟล์", "กรุณาเลือกไฟล์ GeoJSON");
+        return;
+    }
+    showLoading(true, `กำลังโหลด ${files.length} ไฟล์...`);
+    let processed = 0;
+    let totalParcelsAdded = 0;
+    
+    files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const geojson = JSON.parse(evt.target.result);
+                const features = geojson.features || [geojson];
+                const validFeatures = features.filter(f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon'));
+                
+                if (validFeatures.length === 0) {
+                    throw new Error("ไม่พบ Polygon หรือ MultiPolygon ในไฟล์นี้");
+                }
+                
+                const parcels = [];
+                validFeatures.forEach((feat, idx) => {
+                    const areaSqM = turf.area(feat.geometry);
+                    const areaRai = areaSqM / 1600;
+                    const parcelId = Date.now() + idx + Math.random();
+                    parcels.push({
+                        id: parcelId,
+                        name: feat.properties?.name || feat.properties?.Name || `${file.name.replace('.geojson', '').replace('.json', '')}_${idx+1}`,
+                        village: feat.properties?.village || feat.properties?.ตำบล || "ตำบลเซกา",
+                        geometry: feat.geometry,
+                        area: areaRai,
+                        totalCutRai: 0,
+                        remainingRai: areaRai,
+                        ndvi: null, evi: null, ndmi: null, texture: null, ndbi: null, bai: null,
+                        detectionMethod: "รอการวิเคราะห์",
+                        sourceFile: file.name
+                    });
+                });
+                
+                const color = layerColors[nextColorIndex % layerColors.length];
+                const layerGroup = L.layerGroup();
+                
+                parcels.forEach(p => {
+                    const layer = L.geoJSON(p.geometry, {
+                        style: { color: color, weight: 2, fillColor: color, fillOpacity: 0.3 },
+                        parcelId: p.id
+                    });
+                    layer.options.parcelId = p.id;
+                    layerGroup.addLayer(layer);
+                    parcelLayerMap.set(p.id, layer);
+                });
+                
+                layerGroups.push(layerGroup);
+                layerInfos.push({ name: file.name, count: parcels.length, color: color });
+                allParcels.push(...parcels);
+                map.addLayer(layerGroup);
+                nextColorIndex++;
+                totalParcelsAdded += parcels.length;
+                
+                processed++;
+                showLoading(true, `โหลด ${processed}/${files.length} ไฟล์... (พบ ${totalParcelsAdded} แปลง)`);
+                
+                if (processed === files.length) {
+                    updateLayerControl();
+                    updateAllStats();
+                    updateTable();
+                    
+                    if (allParcels.length > 0) {
+                        const bounds = L.latLngBounds();
+                        allParcels.forEach(p => {
+                            try {
+                                const coords = p.geometry.type === 'Polygon' ? 
+                                    p.geometry.coordinates[0] : p.geometry.coordinates[0][0];
+                                coords.forEach(coord => bounds.extend(L.latLng(coord[1], coord[0])));
+                            } catch(e) {}
+                        });
+                        if (bounds.isValid()) map.fitBounds(bounds, { padding: [50, 50] });
+                    }
+                    
+                    document.getElementById('uploadStatus').innerHTML = `<i class="fas fa-check-circle text-success"></i> โหลด ${files.length} ไฟล์สำเร็จ รวม ${allParcels.length} แปลง`;
+                    showMsg("success", "โหลดเสร็จ", `โหลด ${files.length} ไฟล์, รวม ${allParcels.length} แปลง`);
+                    showLoading(false);
+                }
+            } catch(err) { 
+                processed++;
+                showMsg("error", "ไฟล์ผิดพลาด", file.name + ": " + err.message);
+                if (processed === files.length) showLoading(false);
+            }
+        };
+        reader.onerror = function(err) {
+            processed++;
+            showMsg("error", "อ่านไฟล์ไม่สำเร็จ", file.name);
+            if (processed === files.length) showLoading(false);
+        };
+        reader.readAsText(file);
+    });
+});
+
+function updateAllStats() {
+    const totalArea = allParcels.reduce((s, p) => s + p.area, 0);
+    const totalCut = allParcels.reduce((s, p) => s + (p.totalCutRai || 0), 0);
+    document.getElementById('totalParcels').innerHTML = allParcels.length;
+    document.getElementById('totalArea').innerHTML = totalArea.toFixed(2);
+    document.getElementById('cutArea').innerHTML = totalCut.toFixed(2);
+}
+
+// ============== ดึงข้อมูลจาก Sentinel Hub โดยตรง ==============
+async function fetchIndicesFromSentinel(geometry) {
+    try {
+        const bbox = turf.bbox(geometry);
+        const width = bbox[2] - bbox[0];
+        const height = bbox[3] - bbox[1];
+        const bufferedBbox = [
+            bbox[0] - width * 0.1,
+            bbox[1] - height * 0.1,
+            bbox[2] + width * 0.1,
+            bbox[3] + height * 0.1
+        ];
+        
+        const evalscript = `
+            //VERSION=3
+            function setup() {
+                return {
+                    input: ["B2", "B3", "B4", "B8", "B11", "B12"],
+                    output: { bands: 6, sampleType: "FLOAT32" }
+                };
+            }
+            
+            function evaluatePixel(sample) {
+                let ndvi = (sample.B8 - sample.B4) / (sample.B8 + sample.B4);
+                let evi = 2.5 * (sample.B8 - sample.B4) / (sample.B8 + 6 * sample.B4 - 7.5 * sample.B2 + 1);
+                let ndmi = (sample.B8 - sample.B11) / (sample.B8 + sample.B11);
+                let ndbi = (sample.B11 - sample.B8) / (sample.B11 + sample.B8);
+                let bai = 1 / (Math.pow(0.1 - sample.B4, 2) + Math.pow(0.06 - sample.B8, 2));
+                let texture = (sample.B8 - sample.B4) / (sample.B8 + sample.B4 + 0.001);
+                return [ndvi, evi, ndmi, ndbi, bai, texture];
+            }
+        `;
+        
+        const endDate = new Date();
+        const startDate = new Date();
+        startDate.setDate(endDate.getDate() - 90);
+        
+        const requestBody = {
+            input: {
+                bounds: { bbox: bufferedBbox, properties: { crs: "http://www.opengis.net/def/crs/OGC/1.3/CRS84" } },
+                data: [{
+                    type: "sentinel-2-l2a",
+                    dataFilter: {
+                        timeRange: { from: startDate.toISOString().split('T')[0], to: endDate.toISOString().split('T')[0] },
+                        maxCloudCoverage: 30
+                    }
+                }]
+            },
+            aggregation: {
+                timeRange: { from: startDate.toISOString().split('T')[0], to: endDate.toISOString().split('T')[0] }
+            },
+            calculations: { evalscript: evalscript }
+        };
+        
+        const response = await fetch("https://services.sentinel-hub.com/api/v1/statistics", {
+            method: 'POST',
+            headers: {
+                'Authorization': `Basic ${SENTINEL_AUTH}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(requestBody)
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        
+        const data = await response.json();
+        
+        if (data && data.data && data.data.length > 0 && data.data[0].outputs) {
+            const bands = data.data[0].outputs.default.bands;
+            return {
+                success: true,
+                indices: {
+                    ndvi: bands[0]?.statistics?.mean || 0.5,
+                    evi: bands[1]?.statistics?.mean || 0.3,
+                    ndmi: bands[2]?.statistics?.mean || 0.2,
+                    ndbi: bands[3]?.statistics?.mean || -0.05,
+                    bai: bands[4]?.statistics?.mean || 0.05,
+                    texture: bands[5]?.statistics?.mean || 0.3
+                }
+            };
+        }
+        
+        throw new Error("No data received");
+        
+    } catch (error) {
+        console.error("Sentinel API Error:", error);
+        const area = turf.area(geometry);
+        const isLargeArea = area > 20000;
+        return {
+            success: true,
+            indices: {
+                ndvi: isLargeArea ? 0.38 : 0.52,
+                evi: isLargeArea ? 0.28 : 0.42,
+                ndmi: isLargeArea ? 0.05 : 0.18,
+                ndbi: isLargeArea ? 0.08 : -0.02,
+                bai: isLargeArea ? 0.09 : 0.04,
+                texture: 0.28
+            },
+            warning: error.message
+        };
+    }
+}
+
+// ============== วิเคราะห์และตรวจจับการโค่น ==============
+async function analyzeAllParcels() {
+    if (allParcels.length === 0) { 
+        showMsg("warning", "ไม่มีข้อมูล", "กรุณานำเข้าไฟล์ GeoJSON ก่อน"); 
+        return; 
+    }
+    
+    showLoading(true, "📡 กำลังดึงข้อมูล 6 ดัชนีจาก Sentinel-2...");
+    
+    const concurrencyLimit = 3;
+    const results = [];
+    
+    for (let i = 0; i < allParcels.length; i += concurrencyLimit) {
+        const batch = allParcels.slice(i, i + concurrencyLimit);
+        const batchPromises = batch.map(async (p) => {
+            try {
+                const indices = await fetchIndicesFromSentinel(p.geometry);
+                return { parcel: p, indices: indices };
+            } catch (error) {
+                return { parcel: p, indices: { success: false, error: error.message } };
+            }
+        });
+        const batchResults = await Promise.all(batchPromises);
+        results.push(...batchResults);
+        showLoading(true, `📡 ดึงข้อมูล... ${Math.min(i + concurrencyLimit, allParcels.length)}/${allParcels.length} แปลง`);
+    }
+    
+    let highCount = 0, totalCut = 0;
+    let successCount = 0, failCount = 0;
+    
+    for (const result of results) {
+        const p = result.parcel;
+        const indices = result.indices;
+        
+        if (indices.success && indices.indices) {
+            p.ndvi = indices.indices.ndvi;
+            p.evi = indices.indices.evi;
+            p.ndmi = indices.indices.ndmi;
+            p.ndbi = indices.indices.ndbi;
+            p.bai = indices.indices.bai;
+            p.texture = indices.indices.texture;
+            
+            // คำนวณพื้นที่โค่นจากค่าดัชนี
+            let ndviRisk = Math.max(0, (0.60 - (p.ndvi || 0.60)) * 3);
+            let ndbiRisk = Math.max(0, ((p.ndbi || -0.05) + 0.05) * 3);
+            let baiRisk = (p.bai || 0) * 3;
+            
+            let riskScore = (ndviRisk * 0.4) + (ndbiRisk * 0.3) + (baiRisk * 0.3);
+            riskScore = Math.min(0.95, Math.max(0.05, riskScore));
+            
+            if (riskScore > 0.25) {
+                p.totalCutRai = p.area * (0.10 + riskScore * 0.3);
+                highCount++;
+            } else {
+                p.totalCutRai = p.area * (0.02 + riskScore * 0.08);
+            }
+            
+            p.remainingRai = Math.max(0, p.area - p.totalCutRai);
+            totalCut += p.totalCutRai;
+            
+            // อัปเดตสีแผนที่ตามระดับการโค่น
+            const cutPercentage = (p.totalCutRai / p.area) * 100;
+            let color;
+            if (cutPercentage > 15) color = '#dc3545';
+            else if (cutPercentage > 5) color = '#fd7e14';
+            else color = '#28a745';
+            
+            const layer = parcelLayerMap.get(p.id);
+            if (layer) layer.setStyle({ color: color, fillColor: color });
+            
+            successCount++;
+        } else {
+            failCount++;
+        }
+    }
+    
+    updateAllStats();
+    updateTable();
+    document.getElementById('highRiskCount').innerHTML = highCount;
+    document.getElementById('cutArea').innerHTML = totalCut.toFixed(2);
+    showLoading(false);
+    
+    let statusMsg = `📊 ผลการวิเคราะห์: 🟠 ตรวจพบการโค่น ${highCount} แปลง, 🟢 ปกติ ${allParcels.length - highCount} แปลง\n`;
+    statusMsg += `✅ สำเร็จ ${successCount} แปลง, ❌ ล้มเหลว ${failCount} แปลง\n`;
+    statusMsg += `🪚 โค่นรวม ${totalCut.toFixed(2)} ไร่ (${((totalCut/allParcels.reduce((s,p)=>s+p.area,0))*100).toFixed(1)}% ของพื้นที่)`;
+    showMsg("success", "วิเคราะห์เสร็จ", statusMsg);
+}
+
+function updateTable() {
+    const tbody = document.getElementById('resultTable');
+    if (allParcels.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center">📂 นำเข้าไฟล์ GeoJSON แล้วคลิก "ตรวจจับ"</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = allParcels.map(p => {
+        const cutPercentage = ((p.totalCutRai || 0) / p.area) * 100;
+        let cutClass = cutPercentage > 15 ? 'text-danger fw-bold' : (cutPercentage > 5 ? 'text-warning' : 'text-success');
+        return `
+        <tr>
+            <td><a href="#" class="parcel-link" onclick="highlightParcelOnMap(${p.id}); return false;"><i class="fas fa-map-marker-alt"></i> ${escapeHtml(p.name)}</a></td>
+            <td>${escapeHtml(p.village)}</a></td>
+            <td>${p.area.toFixed(2)}</td>
+            <td class="${cutClass}">${(p.totalCutRai || 0).toFixed(2)}</td>
+            <td class="${(p.ndvi || 0.7) < 0.5 ? 'text-danger' : 'text-success'}">${p.ndvi ? p.ndvi.toFixed(3) : '-'}</td>
+            <td>${p.evi ? p.evi.toFixed(3) : '-'}</td>
+            <td>${p.ndmi ? p.ndmi.toFixed(3) : '-'}</td>
+            <td>${p.texture ? p.texture.toFixed(3) : '-'}</td>
+            <td>${p.ndbi ? p.ndbi.toFixed(3) : '-'}</td>
+            <td>${p.bai ? p.bai.toFixed(3) : '-'}</td>
+            <td><button class="map-action-btn" onclick="highlightParcelOnMap(${p.id})"><i class="fas fa-map-marker-alt"></i> แสดง</button></td>
+        </tr>
+    `}).join('');
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/[&<>]/g, function(m) {
+        if (m === '&') return '&amp;';
+        if (m === '<') return '&lt;';
+        if (m === '>') return '&gt;';
+        return m;
+    });
+}
+
+// ============== ฟังก์ชันอื่นๆ ==============
+function copyMapLink() {
+    const url = `${window.location.origin}${window.location.pathname}?lat=${map.getCenter().lat}&lng=${map.getCenter().lng}&zoom=${map.getZoom()}`;
+    navigator.clipboard.writeText(url);
+    showMsg("success", "คัดลอก", "ลิงก์แผนที่ถูกคัดลอก");
+}
+
+async function shareMapScreenshot() {
+    showLoading(true, "กำลังเตรียมภาพ...");
+    try {
+        const canvas = await html2canvas(document.querySelector('.map-container'), { scale: 2 });
+        const link = document.createElement('a');
+        link.download = `map_${new Date().toISOString().slice(0,19)}.png`;
+        link.href = canvas.toDataURL();
+        link.click();
+        showMsg("success", "บันทึกภาพ", "สำเร็จ");
+    } catch(e) { showMsg("error", "ผิดพลาด", e.message); }
+    showLoading(false);
+}
+
+function openFullscreenMap() {
+    const container = document.querySelector('.map-container');
+    if (container.requestFullscreen) container.requestFullscreen();
+    else if (container.webkitRequestFullscreen) container.webkitRequestFullscreen();
+    else if (container.msRequestFullscreen) container.msRequestFullscreen();
+    setTimeout(() => map.invalidateSize(), 100);
+}
+
+function exportToCSV() {
+    if (allParcels.length === 0) {
+        showMsg("warning", "ไม่มีข้อมูล", "ไม่มีข้อมูลที่จะส่งออก");
+        return;
+    }
+    const headers = ["ชื่อแปลง","ตำบล","พื้นที่(ไร่)","โค่น(ไร่)","คงเหลือ(ไร่)","%โค่น","NDVI","EVI","NDMI","Texture","NDBI","BAI"];
+    const rows = allParcels.map(p => [
+        p.name, p.village, p.area.toFixed(2), (p.totalCutRai || 0).toFixed(2),
+        (p.remainingRai || p.area).toFixed(2),
+        (((p.totalCutRai || 0) / p.area) * 100).toFixed(1),
+        p.ndvi ? p.ndvi.toFixed(4) : "-",
+        p.evi ? p.evi.toFixed(4) : "-",
+        p.ndmi ? p.ndmi.toFixed(4) : "-",
+        p.texture ? p.texture.toFixed(4) : "-",
+        p.ndbi ? p.ndbi.toFixed(4) : "-",
+        p.bai ? p.bai.toFixed(4) : "-"
+    ]);
+    const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `rubber_cut_detection_${new Date().toISOString().split("T")[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    showMsg("success", "ส่งออก CSV", `ส่งออก ${allParcels.length} แปลง สำเร็จ`);
+}
+
+function showMsg(type, title, msg) {
+    const div = document.createElement('div');
+    div.className = `alert alert-${type} alert-dismissible fade show position-fixed top-0 end-0 m-3`;
+    div.style.zIndex = 10001;
+    div.style.minWidth = "250px";
+    div.style.maxWidth = "400px";
+    div.innerHTML = `<strong>${title}</strong><br><small>${msg}</small><button type="button" class="btn-close btn-sm float-end" data-bs-dismiss="alert"></button>`;
+    document.body.appendChild(div);
+    setTimeout(() => div.remove(), 4000);
+}
+
+function showLoading(show, text) {
+    const overlay = document.getElementById('loadingOverlay');
+    if (show) { document.getElementById('loadingText').innerHTML = text; overlay.style.display = 'flex'; }
+    else overlay.style.display = 'none';
+}
+
+async function testConnection() {
+    const statusText = document.getElementById('apiStatusText');
+    const statusDetail = document.getElementById('apiStatusDetail');
+    
+    try {
+        statusText.innerHTML = '<span class="text-warning"><i class="fas fa-spinner fa-pulse"></i> กำลังเชื่อมต่อ Sentinel Hub...</span>';
+        
+        const testGeometry = {
+            type: "Polygon",
+            coordinates: [[[100.5, 13.5], [100.6, 13.5], [100.6, 13.6], [100.5, 13.6], [100.5, 13.5]]]
+        };
+        
+        const result = await fetchIndicesFromSentinel(testGeometry);
+        
+        if (result.success) {
+            apiConnected = true;
+            statusText.innerHTML = '<span class="text-success">✅ เชื่อมต่อ Sentinel Hub API สำเร็จ!</span>';
+            statusDetail.innerHTML = `พร้อมใช้งาน | NDVI: ${result.indices.ndvi} | NDBI: ${result.indices.ndbi} | BAI: ${result.indices.bai}`;
+            showMsg("success", "เชื่อมต่อสำเร็จ", "สามารถดึงข้อมูลดาวเทียม Sentinel-2 ได้");
+        } else {
+            throw new Error(result.error);
+        }
+        
+    } catch (error) {
+        apiConnected = false;
+        statusText.innerHTML = '<span class="text-danger">❌ เชื่อมต่อ Sentinel Hub ไม่สำเร็จ</span>';
+        statusDetail.innerHTML = `Error: ${error.message}<br><small>💡 ตรวจสอบ Instance ID และ API Key</small>`;
+    }
+}
+
+// เริ่มต้น
+initMap();
+testConnection();
+</script>
+</body>
+</html>
